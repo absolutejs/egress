@@ -1,9 +1,9 @@
 {
   "name": "@absolutejs/egress",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Deny-by-default outbound network policy and credential-safe fetch for AI agents.",
   "type": "module",
-  "license": "MIT",
+  "license": "BUSL-1.1",
   "repository": {
     "type": "git",
     "url": "https://github.com/absolutejs/egress.git"

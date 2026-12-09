@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "Relicensed under the Business Source License 1.1; earlier versions keep their MIT license"
+				}
+			],
+			"date": "2026-12-09",
+			"version": "0.3.4"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Allow public 192.0 addresses while retaining reserved /24 protections and expose content-free address policy reasons."
 				}
