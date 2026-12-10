@@ -1,5 +1,5 @@
 import { defineManifest, type PackageManifest } from "@absolutejs/manifest";
-import { Type } from "@sinclair/typebox";
+import { Type } from "typebox";
 
 export const manifest: PackageManifest<
   Record<string, never>,
