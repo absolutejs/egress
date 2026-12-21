@@ -1,0 +1,38 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "Temporary local signing key. No CI trust granted.",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAMoLVIVquOonWkJyGky0uQHc3bANCVLJUcCLcv/2+hVQ=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "commit": "d809d4e14604153f089a9b309ed4967d5c294834",
+    "tree": "b00693d59f7c97e62ed0a3421ff6b79ca717b571",
+    "repository": "https://github.com/absolutejs/egress.git",
+    "platform": "linux",
+    "architecture": "x64",
+    "bun": "1.4.2",
+    "scope": "Local package checks and signed tarball. CI builds independently.",
+    "environment": {
+      "NODE_OPTIONS": "--max-old-space-size=2280",
+      "TELEMETRY_OFF": "1"
+    },
+    "artifact": "egress.tgz",
+    "artifactSha256": "9c9def268e05a24524046d3e734a7cf8256e6b6f9af9d889115fe18829f0abda",
+    "logSha256": "0cef2961d37bba709a01c8176b4cbb23ae4400ecc142c3116458aaa693c25604",
+    "proof": {
+      "bun": "1.4.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -eo pipefail\nbun install --frozen-lockfile\nbun run check:package\nbun pm pack --ignore-scripts --quiet --filename \"$W/egress.tgz\"\nsha256sum \"$W/egress.tgz\""
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-21T08:01:57.781Z",
+      "sourceTree": "b00693d59f7c97e62ed0a3421ff6b79ca717b571",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "57b60b06aa0ed54ef55e3a739c7d22154f3d7335ceb9c96ea2becb77baa0797d",
+        "signature": "AsfGCA26VKYIV2cr16G0gfKIBfx9kkoda3TGxhC6Vrwfk5f8zmfaUVdhJ8m+Q+lFSqMhKjjLuHObyciBHmF2Dw=="
+      }
+    }
+  },
+  "signatureOfCompactJson": "5gOObispa6DNu4HUmozu61IxMNrqN8AUK5DP/PDLRIx85mDB5jrMdMgQs6bOMS2sXvANhiSLA+F/nmnxKuePAg=="
+}
