@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/egress",
-  "version": "0.3.5",
+  "version": "0.4.0",
   "description": "Deny-by-default outbound network policy and credential-safe fetch for AI agents.",
   "type": "module",
   "license": "BUSL-1.1",
@@ -40,7 +40,7 @@
   ],
   "scripts": {
     "format": "prettier --write \"./**/*.{ts,json,md}\"",
-    "typecheck": "bun check",
+    "typecheck": "tsc --noEmit",
     "test": "bun test",
     "build": "rm -rf dist && bun build src/index.ts src/transport.ts src/manifest.ts --outdir dist --target=bun --external typebox --external 'typebox/*' && tsc -p tsconfig.build.json && absolute-manifest emit",
     "check:package": "bun run format && bun run typecheck && bun run test && bun run build && absolute-changelog check",

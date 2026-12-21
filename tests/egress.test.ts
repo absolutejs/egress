@@ -131,6 +131,7 @@ test("redirects are reauthorized and credentials are scoped per hop", async () =
     ],
   });
   const secureFetch = createEgressFetch({
+    allowedRedirectOrigins: ["https://cdn.example.net"],
     credentials: ({ url }) =>
       url.hostname === "api.example.com"
         ? { authorization: "Bearer scoped" }

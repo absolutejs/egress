@@ -5,7 +5,9 @@ import { request as httpRequest } from "node:http";
 export const networkAddressBlockReason = (
   input: string,
 ): string | undefined => {
-  const value = input.toLowerCase().replace(/^\[|\]$/gu, "");
+  let value = input.toLowerCase();
+  if (value.startsWith("[") && value.endsWith("]")) value = value.slice(1, -1);
+  if (value.includes("%")) return "invalid_address";
   if (isIP(value) === 4) {
     const [a = 0, b = 0, c = 0] = value.split(".").map(Number);
     if (a === 0) return "ipv4_this_network";
@@ -33,7 +35,8 @@ export const networkAddressBlockReason = (
     return undefined;
   }
   if (isIP(value) !== 6) return "invalid_address";
-  if (!/^[23]/u.test(value)) return "ipv6_non_global";
+  value = new URL("https://[" + value + "]").hostname.slice(1, -1);
+  if (!/^[23][a-f0-9]{3}:/u.test(value)) return "ipv6_non_global";
   const [first, second = "0"] = value.split(":");
   const prefix = parseInt(first!, 16),
     subnet = parseInt(second || "0", 16);
@@ -86,10 +89,22 @@ export const pinnedPublicRequest = async (
     maxHeaderSize > 1_048_576
   )
     throw new Error("Response header limit must be between 1 byte and 1 MiB");
+  if (
+    url.username ||
+    url.password ||
+    !isIP(options.address) ||
+    request.headers.has("transfer-encoding") ||
+    request.headers.has("content-length") ||
+    request.headers.has("proxy-authorization") ||
+    (request.headers.has("host") &&
+      request.headers.get("host")?.toLowerCase() !== url.host)
+  )
+    throw new Error("Invalid pinned request headers");
   const body =
     request.method === "GET" || request.method === "HEAD"
       ? undefined
       : Buffer.from(await request.arrayBuffer());
+  request.signal.throwIfAborted();
   const requestImpl =
     options.request ?? (url.protocol === "https:" ? httpsRequest : httpRequest);
   return new Promise((resolve, reject) => {
@@ -100,7 +115,8 @@ export const pinnedPublicRequest = async (
         maxHeaderSize,
         headers: Object.fromEntries(request.headers),
         method: request.method,
-        servername: isIP(options.hostname) ? undefined : options.hostname,
+        rejectUnauthorized: true,
+        servername: isIP(hostname) ? undefined : hostname,
         lookup: (_name, lookupOptions, callback) => {
           const family = isIP(options.address) as 4 | 6;
           // Node/Bun connection racing requests the all-addresses lookup form.
@@ -114,6 +130,9 @@ export const pinnedPublicRequest = async (
         const chunks: Buffer[] = [];
         let bytes = 0;
         incoming.once("error", reject);
+        incoming.once("aborted", () =>
+          reject(new Error("Response interrupted")),
+        );
         incoming.on("data", (chunk: Buffer) => {
           bytes += chunk.byteLength;
           if (bytes > options.maxResponseBytes) {
@@ -156,12 +175,57 @@ export const pinnedPublicRequest = async (
           ? request.signal.reason
           : new Error("Request aborted"),
       );
-    if (request.signal.aborted) abort();
-    else request.signal.addEventListener("abort", abort, { once: true });
+    outgoing.once("error", reject);
+    if (request.signal.aborted) {
+      abort();
+      return;
+    } else request.signal.addEventListener("abort", abort, { once: true });
     outgoing.once("close", () =>
       request.signal.removeEventListener("abort", abort),
     );
-    outgoing.once("error", reject);
     outgoing.end(body);
   });
+};
+/** One redirect decision for agent egress and public web readers. Always
+ * reauthorize and pin the returned destination before sending a request. */
+export const createRedirectPolicy = (
+  allowedOrigins: readonly string[] = [],
+) => {
+  if (!Array.isArray(allowedOrigins))
+    throw new Error("Expected HTTPS redirect origins");
+  const allowed = new Set(
+    Array.from(allowedOrigins, (value) => {
+      if (typeof value === "string" && URL.canParse(value)) {
+        const u = new URL(value);
+        if (u.protocol === "https:" && value === u.origin) return value;
+      }
+      throw new Error("Expected an exact HTTPS origin");
+    }),
+  );
+  return (from: URL, to: URL, method: string, status: number) => {
+    const crossed = from.origin !== to.origin;
+    if (
+      to.username ||
+      to.password ||
+      !["http:", "https:"].includes(to.protocol) ||
+      (crossed && !allowed.has(to.origin))
+    )
+      return null;
+    const current = method.toUpperCase();
+    const read = current === "HEAD" || current === "GET";
+    if (
+      !read &&
+      (crossed ||
+        !(
+          status === 303 ||
+          (current === "POST" && (status === 301 || status === 302))
+        ))
+    )
+      return null;
+    return {
+      crossed,
+      method: current === "HEAD" ? "HEAD" : "GET",
+      dropBodyHeaders: !read,
+    };
+  };
 };
