@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Health files a response the client calls invalid as \"invalid\" again: the classifier's word boundaries had been written as backspace characters, so that pattern never matched and such failures counted as generic errors"
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.4.2"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Health checks for @absolutejs/health at @absolutejs/egress/health: outbound destinations (no answer, deadline, 5xx, 429), DNS resolution, the credential provider and the audit sink (whose failure refuses every request), plus opt-in allowlist denials for a host the app keeps calling that the policy refuses. The policy and createEgressFetch record every step, keyed by hostname only",
 					"symbols": [
