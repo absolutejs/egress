@@ -1,5 +1,10 @@
 import { isIP } from "node:net";
 import {
+  recordEgressFailure,
+  recordEgressProblem,
+  recordEgressSuccess,
+} from "./healthLog";
+import {
   createRedirectPolicy,
   isPublicNetworkAddress,
   pinnedPublicRequest,
@@ -127,7 +132,10 @@ export const createEgressPolicy = ({
         throw new Denial("Destination port is not allowed");
       const hostname = url.hostname;
       const rule = rules.find((r) => matchesHost(hostname, r));
-      if (!rule) throw new Denial("Destination host is not allowlisted");
+      if (!rule) {
+        recordEgressProblem("policy", hostname, "rejected");
+        throw new Denial("Destination host is not allowlisted");
+      }
       const literal = hostname.replace(/^\[|\]$/gu, "");
       let addresses: string[];
       try {
@@ -139,7 +147,9 @@ export const createEgressPolicy = ({
         )
           throw Error();
         addresses = Array.from(new Set(resolved));
-      } catch {
+        if (!isIP(literal)) recordEgressSuccess("dns", hostname);
+      } catch (error) {
+        recordEgressFailure("dns", hostname, error ?? "did not resolve");
         throw new Denial("Destination did not resolve");
       }
       if (
@@ -147,10 +157,13 @@ export const createEgressPolicy = ({
           (a) =>
             typeof a !== "string" || !isIP(a) || isPrivateNetworkAddress(a),
         )
-      )
+      ) {
+        recordEgressProblem("policy", hostname, "rejected");
         throw new Denial(
           "Private, local, or reserved network destination blocked",
         );
+      }
+      recordEgressSuccess("policy", hostname);
       url.hash = "";
       return {
         resolution: { addresses, hostname, resolvedAt: now() },
@@ -280,17 +293,25 @@ export const createEgressFetch = ({
     const abort = () => controller.abort(new Denial("Request aborted"));
     if (caller?.aborted) abort();
     else caller?.addEventListener("abort", abort, { once: true });
-    const timer = setTimeout(
-      () => controller.abort(new Denial("Egress deadline exceeded")),
-      timeoutMs,
-    );
+    let deadline = false;
+    const timer = setTimeout(() => {
+      deadline = true;
+      controller.abort(new Denial("Egress deadline exceeded"));
+    }, timeoutMs);
     let origin = "",
       method = "",
       dispatched = false;
+    /* What the request is waiting on, for health: a deadline that fires
+     * while a destination or the credential provider is answering is theirs. */
+    let waitingOn: "credentials" | "destinations" | null = null;
+    let host = "";
     const emit = async (event: EgressAuditEvent) => {
+      if (!audit) return;
       try {
-        await audit?.(event);
-      } catch {
+        await audit(event);
+        recordEgressSuccess("audit", "sink");
+      } catch (error) {
+        recordEgressFailure("audit", "sink", error);
         throw new Denial(
           dispatched
             ? "Egress delivery unconfirmed after audit failure"
@@ -308,6 +329,7 @@ export const createEgressFetch = ({
       for (let hop = 0; ; hop++) {
         signal.throwIfAborted();
         origin = current.origin;
+        host = current.hostname;
         const decision = await policy.authorize(current, method);
         if (
           decision.url.origin !== origin ||
@@ -330,14 +352,24 @@ export const createEgressFetch = ({
         const scoped = new Headers(headers);
         if (credentials && !crossed) {
           signal.throwIfAborted();
-          const supplied = await credentials({
-            ...decision,
-            url: new URL(decision.url),
-            resolution: {
-              ...decision.resolution,
-              addresses: [...decision.resolution.addresses],
-            },
-          });
+          waitingOn = "credentials";
+          let supplied: Awaited<ReturnType<EgressCredentialProvider>>;
+          try {
+            supplied = await credentials({
+              ...decision,
+              url: new URL(decision.url),
+              resolution: {
+                ...decision.resolution,
+                addresses: [...decision.resolution.addresses],
+              },
+            });
+          } catch (error) {
+            if (!signal.aborted)
+              recordEgressFailure("credentials", host, error);
+            throw error;
+          }
+          waitingOn = null;
+          recordEgressSuccess("credentials", host);
           cleanHeaders(supplied, true).forEach((v, k) => scoped.set(k, v));
         }
         signal.throwIfAborted();
@@ -352,7 +384,20 @@ export const createEgressFetch = ({
         await emit({ method, type: "allowed", url: origin });
         signal.throwIfAborted();
         dispatched = true;
-        const response = await transport(req, decision, { maxResponseBytes });
+        waitingOn = "destinations";
+        let response: Response;
+        try {
+          response = await transport(req, decision, { maxResponseBytes });
+        } catch (error) {
+          if (!signal.aborted) recordEgressFailure("destinations", host, error);
+          throw error;
+        }
+        waitingOn = null;
+        if (response.status >= 500)
+          recordEgressProblem("destinations", host, "down");
+        else if (response.status === 429)
+          recordEgressProblem("destinations", host, "busy");
+        else recordEgressSuccess("destinations", host);
         if (
           signal.aborted ||
           response.redirected ||
@@ -426,6 +471,8 @@ export const createEgressFetch = ({
       });
       return await Promise.race([run(), stopped]);
     } catch (e) {
+      if (deadline && waitingOn)
+        recordEgressProblem(waitingOn, host, "timeout");
       const error = signal.aborted
         ? signal.reason
         : e instanceof Denial

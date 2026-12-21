@@ -51,3 +51,26 @@ are recomputed within the initial origin. A cross-origin hop disables credential
 - The default overall deadline is 30,000 ms (`timeoutMs`), including authorization, audit and reading. Set `maxRequestBytes` and `maxResponseBytes` (each defaults to 10 MiB), `maxRedirects` (0–20, default 3) and transport `maxResponseHeaderBytes` (64 KiB by default, up to 1 MiB). The tighter configured response limit applies to the built-in transport. Custom transports must honor request cancellation, pin addresses and return manual responses. A deadline cannot undo external work.
 - Audit URLs contain the origin only. Keep secrets out of caller-controlled URLs and headers. Supply credentials through the trusted callback. Check the destination origin and operation before returning any header. External errors are sanitized.
 - Run `absolute-doctor --egress --production` with Doctor 0.47 or later. Verify DNS, transport and redirect behavior with local fixtures before rollout.
+
+## Health checks
+
+`@absolutejs/egress/health` gives checks for `@absolutejs/health` (an
+optional peer):
+
+```ts
+import { createEgressHealthChecks } from "@absolutejs/egress/health";
+
+createEgressHealthChecks(); // or { denials: true }
+```
+
+| Check                 | Fails when                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `egress_destinations` | Destinations keep failing to answer, timing out, answering 5xx or 429.                                       |
+| `egress_dns`          | Allowlisted destinations keep failing to resolve.                                                            |
+| `egress_credentials`  | The credential provider keeps failing for a destination.                                                     |
+| `egress_audit`        | The audit sink keeps failing, which refuses every outbound request.                                          |
+| `egress_denials`      | With `denials: true`: the policy keeps refusing a host the app calls (the allowlist is out of step with it). |
+
+Nothing to wire: the policy and `createEgressFetch` record each step, keyed
+by hostname only, never a path, query, header or body. Leave `denials` off
+when the app fetches user-supplied URLs, which are denied by design.
