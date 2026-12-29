@@ -6,6 +6,19 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "Check outbound policy membership, resolver and transport wiring, redirect origins, request bounds and health configuration with Doctor.",
+					"symbols": [
+						"createEgressPolicy"
+					]
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.4.4"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "Ship offline egress diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
 				}
 			],
